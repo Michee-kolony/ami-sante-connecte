@@ -311,6 +311,8 @@ export interface DossierAccouchement {
     sortie?: { date: string; rdvCpon: string | null; rdvCponId: string | null; observations: string; examinePar: Auteur; le: string };
     conseils: string;
     mesuresPreventives: MesuresSortie;
+    /** BCG / VPO 0 non faits à la maternité : jour où le bébé les recevra (AAAA-MM-JJ). */
+    bcgVpoPrevuLe?: string | null;
   };
   cloture?: { par: Auteur; le: string };
   partogramme: Partogramme;
@@ -484,7 +486,7 @@ export class AccouchementsService {
     return firstValueFrom(this.http.post<DossierAccouchement>(`${this.url}/${encodeURIComponent(id)}/post-partum/traitements/${traitementId}/administrer`, {}));
   }
 
-  sortir(id: string, corps: { date?: string; rdvCpon?: string | null; observations?: string; conseils?: string; mesuresPreventives?: MesuresSortie }): Promise<DossierAccouchement> {
+  sortir(id: string, corps: { date?: string; rdvCpon?: string | null; observations?: string; conseils?: string; mesuresPreventives?: MesuresSortie; bcgVpoPrevuLe?: string | null }): Promise<DossierAccouchement> {
     return firstValueFrom(this.http.put<DossierAccouchement>(`${this.url}/${encodeURIComponent(id)}/sortie`, corps));
   }
 

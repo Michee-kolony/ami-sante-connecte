@@ -852,7 +852,14 @@
                     <span class="flex items-center justify-between gap-2 text-sm text-slate-700 dark:text-slate-300">{{ m.libelle }} <app-oui-non [(valeur)]="so.mesures.nouveauNe[m.code]" /></span>
                   }
                 </div>
-                <p class="mt-3 text-xs text-slate-500"><i class="fa-solid fa-syringe mr-1"></i>« BCG / VPO » coché oui : BCG et VPO 0 sont reportés au carnet de vaccination à la clôture.</p>
+                @if (so.mesures.nouveauNe['bcgVpo'] === false) {
+                  <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                    <label class="label" for="bcg-vpo-prevu">Jour prévu pour le BCG et le VPO 0</label>
+                    <input id="bcg-vpo-prevu" type="date" class="input" [(ngModel)]="so.bcgVpoPrevuLe" [min]="jourNaissance">
+                    <p class="mt-1 text-xs text-amber-800 dark:text-amber-200"><i class="fa-solid fa-calendar-check mr-1"></i>Le rendez-vous de vaccination du bébé est placé ce jour-là à la clôture (visible par la maman). Le VPO 0 n’est plus donné après 14 jours de vie.</p>
+                  </div>
+                }
+                <p class="mt-3 text-xs text-slate-500"><i class="fa-solid fa-syringe mr-1"></i>« BCG / VPO » oui : BCG et VPO 0 sont reportés au carnet de vaccination à la clôture. Non (vaccins faits plus tard, par exemple par un autre centre) : indiquez le jour prévu.</p>
               </div>
             </div>
 

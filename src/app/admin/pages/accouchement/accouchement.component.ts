@@ -129,7 +129,7 @@ export class AccouchementComponent implements OnChanges {
   photoNN: File | null = null;
   formPP!: { creneau: string; le: string; mere: MereSurveillancePP; nouveauNes: NouveauNeSurveillancePP[]; observations: string };
   formTrait = { pour: 'Mère', enfantId: '', produit: '', dose: '', voie: '', frequence: '', duree: '', statut: 'Prévu' };
-  formSortie!: { date: string; rdvCpon: string; observations: string; conseils: string; mesures: MesuresSortie };
+  formSortie!: { date: string; rdvCpon: string; observations: string; conseils: string; mesures: MesuresSortie; bcgVpoPrevuLe: string };
 
   /** Âge gestationnel en jours → « 38 SA 2 j ». */
   sa(jours: number): string {
@@ -203,6 +203,7 @@ export class AccouchementComponent implements OnChanges {
     this.formSortie = {
       date: pp.sortie?.date ?? aujourdhui(), rdvCpon: local(pp.sortie?.rdvCpon ?? null), observations: pp.sortie?.observations ?? '',
       conseils: pp.conseils ?? '', mesures: cloner(pp.mesuresPreventives ?? { mere: {}, nouveauNe: {} }),
+      bcgVpoPrevuLe: pp.bcgVpoPrevuLe ?? '',
     };
   }
 
@@ -415,10 +416,17 @@ export class AccouchementComponent implements OnChanges {
     this.enregistrer(() => this.service.administrer(this.id, traitementId), 'Traitement administré.');
   }
 
+  /** Jour de l'accouchement (borne basse du jour prévu pour le BCG / VPO 0). */
+  get jourNaissance(): string {
+    const heure = this.d?.accouchement?.heure;
+    return heure ? heure.slice(0, 10) : '';
+  }
+
   enregistrerSortie(): void {
     const s = this.formSortie;
     this.enregistrer(() => this.service.sortir(this.id, {
       date: s.date, rdvCpon: iso(s.rdvCpon), observations: s.observations, conseils: s.conseils, mesuresPreventives: s.mesures,
+      bcgVpoPrevuLe: s.mesures.nouveauNe['bcgVpo'] === false ? s.bcgVpoPrevuLe || null : null,
     }), 'Sortie et mesures préventives enregistrées.');
   }
 
