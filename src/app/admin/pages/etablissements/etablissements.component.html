@@ -17,7 +17,7 @@
   @if (comite && sansChef() && !chargement) {
     <div class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200" role="status">
       <i class="fa-solid fa-user-doctor mt-0.5"></i>
-      <span class="flex-1">{{ sansChef() }} établissement(s) sans médecin chef actif : personne ne peut y ajouter de personnel. Ouvrez sa fiche puis « Désigner le médecin chef ».</span>
+      <span class="flex-1">{{ sansChef() }} établissement(s) sans médecin chef actif : personne ne peut y ajouter de personnel. Ouvrez sa fiche puis réactivez le compte suspendu (<i class="fa-solid fa-user-check"></i>) ou « Désigner le médecin chef ».</span>
     </div>
   }
 
@@ -113,6 +113,9 @@
                     @if (comite) {
                       @if (chefActif(e); as c) {
                         <p class="mt-0.5 whitespace-nowrap text-[11px] text-brand-700 dark:text-brand-300"><i class="fa-solid fa-user-doctor mr-1"></i>Dr {{ c.prenom }} {{ c.nom }}</p>
+                      } @else if (chefSuspendu(e)) {
+                        @let cs = chefSuspendu(e)!;
+                        <button type="button" class="mt-0.5 badge bg-rose-50 text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30" (click)="ouvrirFiche(e)" [title]="'Compte suspendu : ouvrez la fiche pour le réactiver'"><i class="fa-solid fa-user-lock"></i> Dr {{ cs.prenom }} {{ cs.nom }} · suspendu</button>
                       } @else {
                         <button type="button" class="mt-0.5 badge bg-amber-50 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30" (click)="ouvrirDesignation(e)"><i class="fa-solid fa-user-plus"></i> Sans médecin chef</button>
                       }
@@ -536,7 +539,12 @@
                 <p class="text-sm text-slate-500 dark:text-slate-400">Aucun médecin chef : personne ne peut encore ajouter de personnel dans cet établissement.</p>
               }
               @if (!chefActif(e)) {
-                <button type="button" class="btn-primary mt-2 w-full" (click)="ouvrirDesignation(e)"><i class="fa-solid fa-user-plus"></i> Désigner le médecin chef</button>
+                @if (chefSuspendu(e); as c) {
+                  <button type="button" class="btn-primary mt-2 w-full" [disabled]="actionChef === c.id" (click)="basculerChef(e, c)"><i class="fa-solid fa-user-check"></i> Réactiver le Dr {{ c.prenom }} {{ c.nom }}</button>
+                  <button type="button" class="btn-secondary mt-2 w-full" (click)="ouvrirDesignation(e)"><i class="fa-solid fa-user-plus"></i> Désigner un autre médecin chef</button>
+                } @else {
+                  <button type="button" class="btn-primary mt-2 w-full" (click)="ouvrirDesignation(e)"><i class="fa-solid fa-user-plus"></i> Désigner le médecin chef</button>
+                }
               }
             </div>
           }

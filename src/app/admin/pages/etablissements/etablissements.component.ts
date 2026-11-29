@@ -213,6 +213,11 @@ export class EtablissementsComponent implements OnDestroy {
     return e.medecinsChefs?.find(c => c.statut === 'Actif');
   }
 
+  /** Médecin chef dont le compte est suspendu (aucun chef actif) : à réactiver plutôt qu'à remplacer. */
+  chefSuspendu(e: Etablissement): MedecinChef | undefined {
+    return e.medecinsChefs?.find(c => c.statut !== 'Actif');
+  }
+
   sansChef = computed(() => this.etablissements().filter(e => !this.chefActif(e)).length);
 
   ouvrirDesignation(e: Etablissement): void {
@@ -243,6 +248,8 @@ export class EtablissementsComponent implements OnDestroy {
   }
 
   async basculerChef(e: Etablissement, c: MedecinChef): Promise<void> {
+    // Suspendre coupe l'accès du médecin chef et bloque l'ajout de personnel : confirmation demandée.
+    if (c.statut === 'Actif' && !confirm(`Suspendre le compte du Dr ${c.prenom} ${c.nom} ? Il ne pourra plus se connecter et personne ne pourra ajouter de personnel dans ${e.nom}.`)) return;
     this.actionChef = c.id;
     try {
       const maj = await this.service.basculerMedecinChef(e.id, c.id);
