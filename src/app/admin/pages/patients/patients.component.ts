@@ -1,9 +1,14 @@
 import { Component, Input, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../../components/avatar.component';
 import { agLisible, dateHeureFr, jourFr } from '../../data/format';
 import { PageRecherche, PatientesService, StatutPatiente } from '../../data/patientes.service';
+
+type Resultat = PageRecherche['resultats'][number];
+
+/** Chiffres du matricule sans les zéros de tête : « AC-PAT-000042 », « 000042 » et « 42 » sont équivalents. */
+const chiffres = (m: string) => (m.match(/\d+/g)?.join('') ?? '').replace(/^0+/, '');
 import { ExportCompletDirective } from '../../components/export-complet.directive';
 import { Feuille, ImageCellule, miniature, telephoneExcel } from '../../data/excel';
 import { ReferentielsService } from '../../data/referentiels.service';
@@ -18,6 +23,7 @@ import { SessionService, messageErreur } from '../../data/session.service';
 })
 export class PatientsComponent {
   private service = inject(PatientesService);
+  private router = inject(Router);
   /** ?supprime=AC-PAT-… après une suppression depuis le dossier. */
   @Input() supprime?: string;
   referentiels = inject(ReferentielsService);
@@ -57,6 +63,45 @@ export class PatientsComponent {
       this.erreur = messageErreur(err);
     } finally {
       this.chargement = false;
+    }
+  }
+
+  // --- Ouverture protégée par le matricule de la patiente ----------------------------------
+  aOuvrir: Resultat | null = null;
+  matriculeSaisi = '';
+  erreurMatricule = '';
+  private essais = 0;
+  /** Après 5 erreurs, la fenêtre se ferme : il faut la rouvrir (pas d'essais en rafale). */
+  bloque = false;
+
+  demanderMatricule(p: Resultat): void {
+    this.aOuvrir = p;
+    this.matriculeSaisi = '';
+    this.erreurMatricule = '';
+    this.essais = 0;
+    this.bloque = false;
+  }
+
+  fermerMatricule(): void {
+    this.aOuvrir = null;
+  }
+
+  verifierMatricule(): void {
+    const p = this.aOuvrir;
+    if (!p || this.bloque) return;
+    const saisi = chiffres(this.matriculeSaisi);
+    if (saisi && saisi === chiffres(p.numero)) {
+      this.aOuvrir = null;
+      this.router.navigate(['/admin/patientes', p.numero]);
+      return;
+    }
+    this.essais++;
+    if (this.essais >= 5) {
+      this.bloque = true;
+      this.erreurMatricule = 'Trop d’erreurs. Vérifiez le matricule auprès de la patiente, puis rouvrez le dossier.';
+      setTimeout(() => this.fermerMatricule(), 2500);
+    } else {
+      this.erreurMatricule = 'Ce matricule ne correspond pas à cette patiente.';
     }
   }
 
