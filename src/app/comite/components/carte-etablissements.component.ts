@@ -10,8 +10,8 @@ export interface EtablissementCarte {
   latitude?: number | null; longitude?: number | null; photo?: string | null;
 }
 
-/** Centre approximatif de la RDC : vue par défaut tant qu'aucun établissement n'est localisé. */
-const CENTRE_RDC: L.LatLngTuple = [-2.88, 23.65];
+/** Emprise de la RDC (sud-ouest, nord-est) : vue par défaut de la carte. */
+const BORNES_RDC = L.latLngBounds([-13.46, 12.2], [5.39, 31.31]);
 
 const localise = (e: EtablissementCarte): boolean =>
   typeof e.latitude === 'number' && typeof e.longitude === 'number';
@@ -64,8 +64,10 @@ const localise = (e: EtablissementCarte): boolean =>
 export class CarteEtablissementsComponent implements AfterViewInit, OnDestroy {
   etablissements = input<EtablissementCarte[]>([]);
   chargement = input(false);
-  /** Clé du filtre affiché (périmètre du comité) : quand elle change, la carte se recadre sur les établissements. */
+  /** Clé du filtre affiché (périmètre du comité) : quand elle change, la carte se recadre. */
   cadrage = input('');
+  /** Un périmètre est-il choisi ? Sans périmètre, la carte montre toute la RDC ; avec, ses établissements. */
+  filtre = input(false);
 
   @ViewChild('carte', { static: true }) carteRef!: ElementRef<HTMLDivElement>;
 
@@ -98,10 +100,11 @@ export class CarteEtablissementsComponent implements AfterViewInit, OnDestroy {
     this.zone.runOutsideAngular(() => {
       const osm = coucheOsm();
       ({ carte: this.carte, redimension: this.redimension } = creerCarte(this.carteRef.nativeElement, {
-        center: CENTRE_RDC,
-        zoom: 5,
         layers: [osm, this.calque],
+        zoomSnap: 0.25,
       }));
+      this.carte.fitBounds(BORNES_RDC);
+      boutonRdc(() => this.carte!.fitBounds(BORNES_RDC)).addTo(this.carte);
       L.control.layers(
         {
           'Plan (OpenStreetMap)': osm,
@@ -132,13 +135,37 @@ export class CarteEtablissementsComponent implements AfterViewInit, OnDestroy {
           .bindPopup(fiche(e), { minWidth: 240, maxWidth: 260 })
           .addTo(this.calque);
       }
-      if (!this.cadree && liste.length) {
+      if (this.cadree) return;
+      if (!untracked(this.filtre)) {
+        this.cadree = true;
+        this.carte!.fitBounds(BORNES_RDC);
+      } else if (liste.length) {
+        // Périmètre choisi : recadrage sur ses établissements dès qu'ils sont chargés.
         this.cadree = true;
         if (liste.length === 1) this.carte!.setView([liste[0].latitude!, liste[0].longitude!], 14);
         else this.carte!.fitBounds(this.calque.getBounds(), { padding: [40, 40], maxZoom: 14 });
       }
     });
   }
+}
+
+/** Bouton sous le zoom : revient à la vue de toute la RDC. */
+function boutonRdc(action: () => void): L.Control {
+  const Controle = L.Control.extend({
+    onAdd() {
+      const barre = L.DomUtil.create('div', 'leaflet-bar');
+      const a = L.DomUtil.create('a', '', barre) as HTMLAnchorElement;
+      a.href = '#';
+      a.title = 'Voir toute la RDC';
+      a.setAttribute('role', 'button');
+      a.setAttribute('aria-label', 'Voir toute la RDC');
+      a.innerHTML = '<i class="fa-solid fa-earth-africa"></i>';
+      L.DomEvent.disableClickPropagation(barre);
+      L.DomEvent.on(a, 'click', ev => { L.DomEvent.preventDefault(ev); action(); });
+      return barre;
+    },
+  });
+  return new Controle({ position: 'topleft' });
 }
 
 /**

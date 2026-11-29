@@ -110,7 +110,7 @@ const pluriel = (n: number, mot: string) => `${n.toLocaleString('fr-FR')} ${mot}
       </div>
 
       <!-- Localisation des établissements du périmètre (consultation seulement) -->
-      <app-carte-etablissements class="block" [etablissements]="pointsCarte() ?? []" [chargement]="!pointsCarte()" [cadrage]="cleCadrage()" />
+      <app-carte-etablissements class="block" [etablissements]="pointsCarte() ?? []" [chargement]="!pointsCarte()" [cadrage]="cleCadrage()" [filtre]="perimetre.actif()" />
 
       <!-- Activité par établissement, par zone de santé ou par province -->
       <div class="card overflow-hidden">
