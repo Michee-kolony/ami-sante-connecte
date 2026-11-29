@@ -1,5 +1,4 @@
 import { Component, EventEmitter, Input, OnChanges, OnInit, Output, inject } from '@angular/core';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ControlContainer, FormsModule, NgForm } from '@angular/forms';
 import {
   CANAUX_CONTACT, CATEGORIES_DU_TYPE, COEFFICIENTS_DEFAUT, CHAMPS_CHEF, CONTINUITES, Catalogue, ETATS_BATIMENT, ETATS_INTRANTS, FicheAmi, JOURS,
@@ -7,6 +6,7 @@ import {
   SOURCES_POPULATION, STABILITES, STATUTS_FONCTIONNEMENT, STATUTS_JURIDIQUES, SYSTEMES_RAPPORTAGE, TITRES_RESPONSABLE, adresseComposee,
   FicheEtablissementService, populationVide, profilCatalogue, responsableFonctionnelVide,
 } from '../data/fiche-etablissement';
+import { PositionChoisie, SelecteurPositionComponent } from './selecteur-position.component';
 
 /** Champs portés par l'établissement lui-même, saisis dans ces étapes quand le formulaire les fournit. */
 export interface ChampsEtablissement {
@@ -29,14 +29,13 @@ type EtatService = '' | 'Fonctionnel' | 'Partiel' | 'Non fonctionnel' | 'Absent'
 @Component({
   selector: 'app-fiche-etapes',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, SelecteurPositionComponent],
   viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
   templateUrl: './fiche-etapes.component.html',
 })
 export class FicheEtapesComponent implements OnInit, OnChanges {
   /** Fourni par la page parente : adresse de l'espace (comité ou médecin chef). */
   private ficheService = inject(FicheEtablissementService);
-  private sanitizer = inject(DomSanitizer);
 
   @Input({ required: true }) fiche!: FicheAmi;
   /** Étape affichée (1 à 10). */
@@ -78,8 +77,6 @@ export class FicheEtapesComponent implements OnInit, OnChanges {
 
   catalogue: Catalogue | null = null;
   erreurCatalogue = '';
-  localisation = false;
-  localisationErreur = '';
   pieceChoisie = '';
 
   ngOnInit(): void {
@@ -142,48 +139,21 @@ export class FicheEtapesComponent implements OnInit, OnChanges {
     if (!e || (e.latitude == null && e.longitude == null)) return true;
     return e.latitude != null && e.longitude != null && e.latitude >= -90 && e.latitude <= 90 && e.longitude >= -180 && e.longitude <= 180;
   }
-  private carteCache: { cle: string; url: SafeResourceUrl } | null = null;
-  /** Point cartographique (OpenStreetMap) des coordonnées saisies. */
-  get carte(): SafeResourceUrl | null {
-    const e = this.etab;
-    if (!e || e.latitude == null || e.longitude == null || !this.gpsValide) return null;
-    const cle = `${e.latitude},${e.longitude}`;
-    if (this.carteCache?.cle !== cle) {
-      const [lat, lng] = [e.latitude, e.longitude];
-      this.carteCache = {
-        cle,
-        url: this.sanitizer.bypassSecurityTrustResourceUrl(
-          `https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.01},${lat - 0.006},${lng + 0.01},${lat + 0.006}&layer=mapnik&marker=${lat},${lng}`),
-      };
-    }
-    return this.carteCache.url;
-  }
-  /** Remplit les coordonnées avec la position de l'appareil (sur place), méthode et date comprises. */
-  localiser(): void {
+  /** Point choisi sur la carte (clic, recherche, appareil ou lien collé) : coordonnées et métadonnées de collecte. */
+  positionChoisie(p: PositionChoisie): void {
     const e = this.etab;
     if (!e) return;
-    if (!navigator.geolocation) {
-      this.localisationErreur = 'Géolocalisation indisponible sur cet appareil.';
-      return;
+    e.latitude = p.lat;
+    e.longitude = p.lng;
+    const gps = this.fiche.localisation.gps;
+    gps.date = new Date().toISOString().slice(0, 10);
+    if (p.source === 'appareil') {
+      gps.precisionM = p.precisionM ?? null;
+      gps.methode = 'Smartphone';
+    } else {
+      gps.precisionM = null;
+      gps.methode = 'Carte / imagerie satellite';
     }
-    this.localisation = true;
-    this.localisationErreur = '';
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        e.latitude = +pos.coords.latitude.toFixed(5);
-        e.longitude = +pos.coords.longitude.toFixed(5);
-        const gps = this.fiche.localisation.gps;
-        gps.precisionM = Math.round(pos.coords.accuracy);
-        gps.date = new Date().toISOString().slice(0, 10);
-        gps.methode ??= 'Smartphone';
-        this.localisation = false;
-      },
-      () => {
-        this.localisationErreur = 'Position introuvable. Saisissez les coordonnées à la main.';
-        this.localisation = false;
-      },
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
   }
 
   // --- 3. Population cible ---------------------------------------------------------------------
