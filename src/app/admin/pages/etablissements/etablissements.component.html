@@ -530,8 +530,8 @@
                   </div>
                   <div class="flex gap-1">
                     <button type="button" class="btn-ghost px-2.5 py-1.5" title="Nouveau mot de passe temporaire" [disabled]="actionChef === c.id" (click)="reinitialiserChef(e, c)"><i class="fa-solid fa-key"></i></button>
-                    <button type="button" class="btn-ghost px-2.5 py-1.5" [title]="c.statut === 'Actif' ? 'Suspendre le compte' : 'Réactiver le compte'" [disabled]="actionChef === c.id" (click)="basculerChef(e, c)">
-                      <i class="fa-solid" [class]="c.statut === 'Actif' ? 'fa-user-lock text-amber-600' : 'fa-user-check text-accent-600'"></i>
+                    <button type="button" class="btn-ghost px-2.5 py-1.5 text-xs font-semibold" [class]="c.statut === 'Actif' ? 'text-amber-700 dark:text-amber-300' : 'text-accent-700 dark:text-accent-300'" [disabled]="actionChef === c.id" (click)="basculerChef(e, c)">
+                      <i class="fa-solid" [class]="c.statut === 'Actif' ? 'fa-user-lock' : 'fa-user-check'"></i> {{ c.statut === 'Actif' ? 'Suspendre' : 'Lever la suspension' }}
                     </button>
                   </div>
                 </div>

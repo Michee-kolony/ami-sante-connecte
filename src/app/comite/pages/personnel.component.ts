@@ -1,10 +1,12 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { API_COMITE } from '../comite-session.service';
 import { messageErreur } from '../../admin/data/session.service';
 import { CATEGORIES, CategorieSoignant, RoleSoignant, categorieDuRole } from '../../admin/data/soignants.service';
+
+const ROLE_CHEF = 'Médecin chef de service';
 
 /** Établissement d'affectation, tel que renvoyé au comité. */
 interface AffectationComite {
@@ -305,6 +307,45 @@ const TEINTES: Record<CategorieSoignant, { bande: string; pastille: string; barr
             <div class="mt-5">
               <a [href]="'tel:' + s.telephone.split(' ').join('')" class="btn-secondary w-full justify-center"><i class="fa-solid fa-phone"></i> Appeler {{ s.telephone }}</a>
             </div>
+
+            <!-- Mot de passe oublié : mot de passe temporaire, affiché une seule fois. -->
+            <div class="mt-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white"><i class="fa-solid fa-key mr-1 text-brand-600"></i> Mot de passe oublié ?</p>
+              @if (temporaire(); as t) {
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Transmettez ce mot de passe à {{ titre(s) }}{{ s.prenom }} {{ s.nom }} (appel ou en personne). Il devra le changer à sa prochaine connexion. <b>Il ne sera plus affiché après fermeture.</b></p>
+                <div class="mt-2 flex items-center gap-2">
+                  <code class="flex-1 select-all rounded-lg bg-slate-100 px-3 py-2 text-center font-mono text-base font-semibold tracking-wide text-slate-900 dark:bg-slate-800 dark:text-white">{{ t }}</code>
+                  <button type="button" class="btn-secondary" (click)="copier(t)"><i class="fa-solid" [class]="copie() ? 'fa-check' : 'fa-copy'"></i> {{ copie() ? 'Copié' : 'Copier' }}</button>
+                </div>
+              } @else {
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Générez un mot de passe temporaire. L’ancien ne fonctionnera plus ; la personne choisira le sien à la connexion.</p>
+                <button type="button" class="btn-secondary mt-3 w-full justify-center" [disabled]="reinitialisation()" (click)="reinitialiser(s)">
+                  <i class="fa-solid" [class]="reinitialisation() ? 'fa-spinner fa-spin' : 'fa-rotate'"></i> Nouveau mot de passe temporaire
+                </button>
+              }
+              @if (erreurMdp()) { <p class="mt-2 text-xs text-rose-600 dark:text-rose-400" role="alert">{{ erreurMdp() }}</p> }
+            </div>
+
+            <!-- Seul le compte d'un médecin responsable d'établissement se suspend depuis le comité. -->
+            @if (estChef(s)) {
+              <div class="mt-4 rounded-2xl border p-4" [class]="s.statut === 'Actif' ? 'border-slate-200 dark:border-slate-700' : 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/5'">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white"><i class="fa-solid fa-user-shield mr-1 text-brand-600"></i> Médecin responsable de l’établissement</p>
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  @if (s.statut === 'Actif') { Suspendre le compte le déconnecte aussitôt ; il ne peut plus se connecter ni gérer le personnel. }
+                  @else { Compte suspendu : il ne peut pas se connecter et personne ne peut gérer le personnel de son établissement. }
+                </p>
+                @if (s.statut === 'Actif') {
+                  <button type="button" class="btn-secondary mt-3 w-full justify-center text-rose-700 dark:text-rose-300" [disabled]="enCours()" (click)="basculer(s)">
+                    <i class="fa-solid" [class]="enCours() ? 'fa-spinner fa-spin' : 'fa-user-lock'"></i> Suspendre le compte
+                  </button>
+                } @else {
+                  <button type="button" class="btn-primary mt-3 w-full justify-center" [disabled]="enCours()" (click)="basculer(s)">
+                    <i class="fa-solid" [class]="enCours() ? 'fa-spinner fa-spin' : 'fa-user-check'"></i> Lever la suspension
+                  </button>
+                }
+                @if (erreurAction()) { <p class="mt-2 text-xs text-rose-600 dark:text-rose-400" role="alert">{{ erreurAction() }}</p> }
+              </div>
+            }
           </div>
 
           <div class="space-y-6 p-6">
@@ -367,6 +408,14 @@ export class ComitePersonnelComponent {
   erreur = signal('');
   attente = computed(() => !this.recu() && !this.erreur());
   fiche = signal<SoignantComite | null>(null);
+  /** Identifiant seul : la fiche mise à jour (même soignant) ne déclenche pas de remise à zéro. */
+  private idFiche = computed(() => this.fiche()?.id ?? null);
+  enCours = signal(false);
+  reinitialisation = signal(false);
+  temporaire = signal('');
+  copie = signal(false);
+  erreurMdp = signal('');
+  erreurAction = signal('');
 
   vue = signal<'cartes' | 'tableau'>('cartes');
   regrouper = signal(false);
@@ -379,6 +428,11 @@ export class ComitePersonnelComponent {
 
   constructor() {
     this.charger();
+    // Le mot de passe temporaire n'est montré que dans la fiche où il a été généré.
+    effect(() => {
+      this.idFiche();
+      untracked(() => { this.temporaire.set(''); this.erreurMdp.set(''); this.erreurAction.set(''); this.copie.set(false); });
+    });
   }
 
   charger(): void {
@@ -386,6 +440,54 @@ export class ComitePersonnelComponent {
     firstValueFrom(this.http.get<SoignantComite[]>(`${API_COMITE}/soignants`))
       .then(l => { this.soignants.set(l); this.recu.set(true); })
       .catch(err => this.erreur.set(messageErreur(err)));
+  }
+
+  /** Médecin responsable d'établissement : le seul compte que le comité peut suspendre ou réactiver. */
+  estChef = (s: SoignantComite) => s.role === ROLE_CHEF && s.affectations.length > 0;
+
+  /** Suspend ou lève la suspension du médecin responsable (route du comité, par son établissement). */
+  async basculer(s: SoignantComite): Promise<void> {
+    const etab = s.affectations[0];
+    if (!etab) return;
+    if (s.statut === 'Actif' && !confirm(`Suspendre le compte du Dr ${s.prenom} ${s.nom} ? Il sera déconnecté et personne ne pourra gérer le personnel de ${etab.nom}.`)) return;
+    this.enCours.set(true);
+    this.erreurAction.set('');
+    try {
+      const maj = await firstValueFrom(this.http.patch<{ statut: 'Actif' | 'Suspendu' }>(
+        `${API_COMITE}/etablissements/${etab.etablissementId}/medecin-chef/${s.id}/statut`, {}));
+      const nouveau = { ...s, statut: maj.statut };
+      this.soignants.update(l => l.map(x => (x.id === s.id ? nouveau : x)));
+      this.fiche.set(nouveau);
+    } catch (err) {
+      this.erreurAction.set(messageErreur(err));
+    } finally {
+      this.enCours.set(false);
+    }
+  }
+
+  /** Mot de passe oublié : nouveau mot de passe temporaire, affiché une seule fois dans la fiche. */
+  async reinitialiser(s: SoignantComite): Promise<void> {
+    if (!confirm(`Générer un nouveau mot de passe temporaire pour ${this.titre(s)}${s.prenom} ${s.nom} ? L’ancien ne fonctionnera plus.`)) return;
+    this.reinitialisation.set(true);
+    this.erreurMdp.set('');
+    try {
+      const r = await firstValueFrom(this.http.post<{ motDePasseTemporaire: string }>(`${API_COMITE}/soignants/${s.id}/mot-de-passe`, {}));
+      this.temporaire.set(r.motDePasseTemporaire);
+      const maj = { ...s, doitChangerMotDePasse: true };
+      this.soignants.update(l => l.map(x => (x.id === s.id ? maj : x)));
+      this.fiche.set(maj);
+    } catch (err) {
+      this.erreurMdp.set(messageErreur(err));
+    } finally {
+      this.reinitialisation.set(false);
+    }
+  }
+
+  copier(texte: string): void {
+    navigator.clipboard?.writeText(texte).then(() => {
+      this.copie.set(true);
+      setTimeout(() => this.copie.set(false), 2000);
+    });
   }
 
   effacerFiltres(): void {
